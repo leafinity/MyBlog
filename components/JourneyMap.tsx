@@ -107,6 +107,7 @@ function FocusPopupMarker({
       if (defaultOpen && !hasOpenedDefault) {
         hasOpenedDefault = true;
         marker.openPopup();
+        el.focus({ preventScroll: true });
       }
     };
 
