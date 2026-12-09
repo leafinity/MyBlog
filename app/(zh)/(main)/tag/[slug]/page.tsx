@@ -1,5 +1,6 @@
 import { getPostsByTag } from '../../../../../lib/notion';
 import LoadMoreGrid from '../../../../../components/LoadMoreGrid';
+import PageHeader from '../../../../../components/PageHeader';
 import { tagMap } from '../../../../../lib/mapping';
 
 export const revalidate = 3600;
@@ -14,13 +15,8 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
   const filteredPosts = await getPostsByTag(currentTag);
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-12">
-      <div className="flex items-center mb-10 mt-4">
-        <h1 className="text-2xl font-bold text-gray-900 tracking-wider uppercase mr-6">
-          {currentTag}
-        </h1>
-        <div className="flex-grow border-t border-gray-200"></div>
-      </div>
+    <div className="max-w-6xl mx-auto px-6 py-12 md:py-20">
+      <PageHeader variant="sub" eyebrow="標籤" title={currentTag} />
       
       {filteredPosts.length > 0 ? (
         <LoadMoreGrid posts={filteredPosts} />

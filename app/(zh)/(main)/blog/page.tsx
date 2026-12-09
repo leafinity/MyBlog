@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getPublishedPosts } from '../../../../lib/notion';
 import LoadMoreGrid from '../../../../components/LoadMoreGrid';
+import PageHeader from '../../../../components/PageHeader';
 
 export default async function Home() {
   const posts = await getPublishedPosts();
@@ -12,10 +13,11 @@ export default async function Home() {
   const otherPosts = posts.slice(1);
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-12">
-      
+    <div className="max-w-6xl mx-auto px-6 py-12 md:py-20">
+      <PageHeader title="文章" className="mb-12" />
+
       {/* Header 區塊 */}
-      <div className="flex items-center mb-10 mt-4">
+      <div className="flex items-center mb-10">
         <h2 className="text-sm font-bold text-gray-900 tracking-wider uppercase mr-6">最新旅程</h2>
         <div className="flex-grow border-t border-gray-200"></div>
       </div>
