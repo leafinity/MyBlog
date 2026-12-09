@@ -20,7 +20,7 @@ export default async function MapPage() {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
         <span>
-          小提示：按下 <kbd className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-600 font-mono">Tab</kbd> 聚焦地圖後，即可用 <kbd className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-600 font-mono">+/-</kbd> 縮放，或用方向鍵移動！
+          小提示：按 <kbd className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-600 font-mono">Tab</kbd> 切換地標、<kbd className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-600 font-mono">Enter</kbd> 開啟內容；聚焦地圖時也可用 <kbd className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-600 font-mono">+/-</kbd> 縮放或方向鍵移動！
         </span>
       </div>
     </main>

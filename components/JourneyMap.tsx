@@ -58,11 +58,13 @@ L.Marker.prototype.options.icon = DefaultIcon;
 function FocusPopupMarker({
   position,
   icon,
+  href,
   defaultOpen = false,
   children,
 }: {
   position: number[];
   icon: any;
+  href: string;
   defaultOpen?: boolean;
   children?: React.ReactNode;
 }) {
@@ -90,10 +92,19 @@ function FocusPopupMarker({
       }
     };
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.isComposing && marker.isPopupOpen()) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.location.href = href;
+      }
+    };
+
     const detach = () => {
       if (!attachedEl) return;
       attachedEl.removeEventListener('focus', handleFocus);
       attachedEl.removeEventListener('blur', handleBlur);
+      attachedEl.removeEventListener('keydown', handleKeyDown);
       attachedEl = undefined;
     };
 
@@ -104,6 +115,7 @@ function FocusPopupMarker({
       attachedEl = el;
       el.addEventListener('focus', handleFocus);
       el.addEventListener('blur', handleBlur);
+      el.addEventListener('keydown', handleKeyDown);
       if (defaultOpen && !hasOpenedDefault) {
         hasOpenedDefault = true;
         marker.openPopup();
@@ -120,7 +132,7 @@ function FocusPopupMarker({
       marker.off('remove', detach);
       detach();
     };
-  }, [defaultOpen]);
+  }, [defaultOpen, href]);
 
   return React.createElement(
     Marker as any,
@@ -194,10 +206,11 @@ export default function JourneyMap({
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
           }),
-          ...validAlbums.map((album) =>
-            React.createElement(
+          ...validAlbums.map((album) => {
+            const url = lang === 'zh' ? `/gallery/${album.slug}` : `/en/gallery/${album.slug}`;
+            return React.createElement(
               FocusPopupMarker,
-              { key: `album-${album.id}`, position: [album.coords.lat, album.coords.lng], icon: albumIcon, defaultOpen: album === defaultItem },
+              { key: `album-${album.id}`, position: [album.coords.lat, album.coords.lng], icon: albumIcon, href: url, defaultOpen: album === defaultItem },
               React.createElement(
                 Popup,
                 null,
@@ -206,7 +219,6 @@ export default function JourneyMap({
                   { 
                     className: 'w-52 p-3 bg-white/90 backdrop-blur-md rounded-xl shadow-xl border border-white/60 cursor-pointer group relative',
                     onClick: () => {
-                      const url = lang === 'zh' ? `/gallery/${album.slug}` : `/en/gallery/${album.slug}`;
                       window.location.href = url;
                     }
                   },
@@ -234,12 +246,13 @@ export default function JourneyMap({
                   ]
                 )
               )
-            )
-          ),
-          ...validPosts.map((post) =>
-            React.createElement(
+            );
+          }),
+          ...validPosts.map((post) => {
+            const url = lang === 'zh' ? `/${post.slug}` : `/en/${post.slug}`;
+            return React.createElement(
               FocusPopupMarker,
-              { key: `post-${post.id}`, position: [post.coords.lat, post.coords.lng], icon: postIcon, defaultOpen: post === defaultItem },
+              { key: `post-${post.id}`, position: [post.coords.lat, post.coords.lng], icon: postIcon, href: url, defaultOpen: post === defaultItem },
               React.createElement(
                 Popup,
                 null,
@@ -248,7 +261,6 @@ export default function JourneyMap({
                   { 
                     className: 'w-52 p-3 bg-white rounded-xl shadow-xl border border-gray-100 cursor-pointer group relative',
                     onClick: () => {
-                      const url = lang === 'zh' ? `/${post.slug}` : `/en/${post.slug}`;
                       window.location.href = url;
                     }
                   },
@@ -276,8 +288,8 @@ export default function JourneyMap({
                   ]
                 )
               )
-            )
-          ),
+            );
+          }),
         ]
       )}
     </div>
