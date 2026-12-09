@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -54,6 +54,72 @@ const postIcon = L.divIcon({
 });
 
 L.Marker.prototype.options.icon = DefaultIcon;
+
+function FocusPopupMarker({
+  position,
+  icon,
+  children,
+}: {
+  position: number[];
+  icon: any;
+  children?: React.ReactNode;
+}) {
+  const markerRef = useRef<any>(null);
+
+  useEffect(() => {
+    const marker = markerRef.current;
+    if (!marker) return;
+
+    let attachedEl: HTMLElement | undefined;
+
+    const handleFocus = (e: FocusEvent) => {
+      const el = e.currentTarget as HTMLElement;
+      if (el.matches(':focus-visible')) {
+        marker.openPopup();
+      }
+    };
+
+    const handleBlur = (e: FocusEvent) => {
+      const nextTarget = e.relatedTarget as Node | null;
+      const popupEl = marker.getPopup()?.getElement();
+      if (nextTarget && !popupEl?.contains(nextTarget)) {
+        marker.closePopup();
+      }
+    };
+
+    const detach = () => {
+      if (!attachedEl) return;
+      attachedEl.removeEventListener('focus', handleFocus);
+      attachedEl.removeEventListener('blur', handleBlur);
+      attachedEl = undefined;
+    };
+
+    const attach = () => {
+      detach();
+      const el: HTMLElement | undefined = marker.getElement();
+      if (!el) return;
+      attachedEl = el;
+      el.addEventListener('focus', handleFocus);
+      el.addEventListener('blur', handleBlur);
+    };
+
+    attach();
+    marker.on('add', attach);
+    marker.on('remove', detach);
+
+    return () => {
+      marker.off('add', attach);
+      marker.off('remove', detach);
+      detach();
+    };
+  }, []);
+
+  return React.createElement(
+    Marker as any,
+    { ref: markerRef, position, icon },
+    children
+  );
+}
 
 export default function JourneyMap({ 
   albums = [], 
@@ -115,7 +181,7 @@ export default function JourneyMap({
           }),
           ...validAlbums.map((album) =>
             React.createElement(
-              Marker as any,
+              FocusPopupMarker,
               { key: `album-${album.id}`, position: [album.coords.lat, album.coords.lng], icon: albumIcon },
               React.createElement(
                 Popup,
@@ -157,7 +223,7 @@ export default function JourneyMap({
           ),
           ...validPosts.map((post) =>
             React.createElement(
-              Marker as any,
+              FocusPopupMarker,
               { key: `post-${post.id}`, position: [post.coords.lat, post.coords.lng], icon: postIcon },
               React.createElement(
                 Popup,
