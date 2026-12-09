@@ -58,10 +58,12 @@ L.Marker.prototype.options.icon = DefaultIcon;
 function FocusPopupMarker({
   position,
   icon,
+  defaultOpen = false,
   children,
 }: {
   position: number[];
   icon: any;
+  defaultOpen?: boolean;
   children?: React.ReactNode;
 }) {
   const markerRef = useRef<any>(null);
@@ -71,6 +73,7 @@ function FocusPopupMarker({
     if (!marker) return;
 
     let attachedEl: HTMLElement | undefined;
+    let hasOpenedDefault = false;
 
     const handleFocus = (e: FocusEvent) => {
       const el = e.currentTarget as HTMLElement;
@@ -101,6 +104,10 @@ function FocusPopupMarker({
       attachedEl = el;
       el.addEventListener('focus', handleFocus);
       el.addEventListener('blur', handleBlur);
+      if (defaultOpen && !hasOpenedDefault) {
+        hasOpenedDefault = true;
+        marker.openPopup();
+      }
     };
 
     attach();
@@ -112,7 +119,7 @@ function FocusPopupMarker({
       marker.off('remove', detach);
       detach();
     };
-  }, []);
+  }, [defaultOpen]);
 
   return React.createElement(
     Marker as any,
@@ -161,6 +168,13 @@ export default function JourneyMap({
   const allItems = [...validAlbums, ...validPosts];
   const defaultCenter = [59.326, 18.056];
   const defaultZoom = 5
+  const centerLatLng = L.latLng(defaultCenter[0], defaultCenter[1]);
+  const defaultItem = allItems.reduce<any>((closest, item) => {
+    if (!closest) return item;
+    const itemDist = L.latLng(item.coords.lat, item.coords.lng).distanceTo(centerLatLng);
+    const closestDist = L.latLng(closest.coords.lat, closest.coords.lng).distanceTo(centerLatLng);
+    return itemDist < closestDist ? item : closest;
+  }, null);
 
   return (
     <div className="w-full h-[75vh] rounded-2xl overflow-hidden border border-gray-100 bg-white">
@@ -182,7 +196,7 @@ export default function JourneyMap({
           ...validAlbums.map((album) =>
             React.createElement(
               FocusPopupMarker,
-              { key: `album-${album.id}`, position: [album.coords.lat, album.coords.lng], icon: albumIcon },
+              { key: `album-${album.id}`, position: [album.coords.lat, album.coords.lng], icon: albumIcon, defaultOpen: album === defaultItem },
               React.createElement(
                 Popup,
                 null,
@@ -224,7 +238,7 @@ export default function JourneyMap({
           ...validPosts.map((post) =>
             React.createElement(
               FocusPopupMarker,
-              { key: `post-${post.id}`, position: [post.coords.lat, post.coords.lng], icon: postIcon },
+              { key: `post-${post.id}`, position: [post.coords.lat, post.coords.lng], icon: postIcon, defaultOpen: post === defaultItem },
               React.createElement(
                 Popup,
                 null,
