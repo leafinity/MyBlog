@@ -14,13 +14,8 @@ export default async function Home() {
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-12 md:py-20">
-      <PageHeader title="文章" className="mb-12" />
-
       {/* Header 區塊 */}
-      <div className="flex items-center mb-10">
-        <h2 className="text-sm font-bold text-gray-900 tracking-wider uppercase mr-6">最新旅程</h2>
-        <div className="flex-grow border-t border-gray-200"></div>
-      </div>
+      <PageHeader variant="section" title="最新旅程" />
 
       {/* 最新文章 (大卡片) */}
       {latestPost && (
@@ -64,10 +59,7 @@ export default async function Home() {
       )}
 
       {/* 極簡分隔線與區塊標題 */}
-      <div className="flex items-center mb-10 mt-4">
-        <h2 className="text-sm font-bold text-gray-900 tracking-wider uppercase mr-6">所有文章</h2>
-        <div className="flex-grow border-t border-gray-200"></div>
-      </div>
+      <PageHeader variant="section" title="所有文章" />
 
       {/* 其餘文章 (三欄網格) */}
       <LoadMoreGrid posts={otherPosts} />
