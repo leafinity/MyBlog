@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Link from 'next/link';
@@ -55,20 +55,30 @@ const postIcon = L.divIcon({
 
 L.Marker.prototype.options.icon = DefaultIcon;
 
+type MarkerEntry = {
+  marker: any;
+  el: HTMLElement;
+};
+
 function FocusPopupMarker({
   position,
   icon,
   href,
+  index,
+  markersRef,
   defaultOpen = false,
   children,
 }: {
   position: number[];
   icon: any;
   href: string;
+  index: number;
+  markersRef: { current: Array<MarkerEntry | null> };
   defaultOpen?: boolean;
   children?: React.ReactNode;
 }) {
   const markerRef = useRef<any>(null);
+  const map = useMap();
 
   useEffect(() => {
     const marker = markerRef.current;
@@ -93,6 +103,30 @@ function FocusPopupMarker({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const items = markersRef.current.filter(
+          (item): item is MarkerEntry => item != null
+        );
+        const currentIdx = items.findIndex((item) => item.marker === marker);
+        if (currentIdx === -1) return;
+        const nextIdx = e.shiftKey
+          ? (currentIdx - 1 + items.length) % items.length
+          : (currentIdx + 1) % items.length;
+        const next = items[nextIdx];
+        e.preventDefault();
+        next.el.focus({ preventScroll: true });
+        next.marker.openPopup();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        marker.closePopup();
+        map.getContainer().focus({ preventScroll: true });
+        return;
+      }
+
       if (e.key === 'Enter' && !e.isComposing && marker.isPopupOpen()) {
         e.preventDefault();
         e.stopPropagation();
@@ -101,6 +135,9 @@ function FocusPopupMarker({
     };
 
     const detach = () => {
+      if (markersRef.current[index]?.marker === marker) {
+        markersRef.current[index] = null;
+      }
       if (!attachedEl) return;
       attachedEl.removeEventListener('focus', handleFocus);
       attachedEl.removeEventListener('blur', handleBlur);
@@ -113,6 +150,7 @@ function FocusPopupMarker({
       const el: HTMLElement | undefined = marker.getElement();
       if (!el) return;
       attachedEl = el;
+      markersRef.current[index] = { marker, el };
       el.addEventListener('focus', handleFocus);
       el.addEventListener('blur', handleBlur);
       el.addEventListener('keydown', handleKeyDown);
@@ -132,7 +170,7 @@ function FocusPopupMarker({
       marker.off('remove', detach);
       detach();
     };
-  }, [defaultOpen, href]);
+  }, [defaultOpen, href, index, map, markersRef]);
 
   return React.createElement(
     Marker as any,
@@ -151,6 +189,7 @@ export default function JourneyMap({
   lang?: 'zh' | 'en' 
 }) {
   const [isMounted, setIsMounted] = useState(false);
+  const markersRef = useRef<Array<MarkerEntry | null>>([]);
 
   useEffect(() => {
     setIsMounted(true);
@@ -206,11 +245,19 @@ export default function JourneyMap({
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
           }),
-          ...validAlbums.map((album) => {
+          ...validAlbums.map((album, idx) => {
             const url = lang === 'zh' ? `/gallery/${album.slug}` : `/en/gallery/${album.slug}`;
             return React.createElement(
               FocusPopupMarker,
-              { key: `album-${album.id}`, position: [album.coords.lat, album.coords.lng], icon: albumIcon, href: url, defaultOpen: album === defaultItem },
+              {
+                key: `album-${album.id || album.slug || idx}`,
+                position: [album.coords.lat, album.coords.lng],
+                icon: albumIcon,
+                href: url,
+                index: idx,
+                markersRef,
+                defaultOpen: album === defaultItem,
+              },
               React.createElement(
                 Popup,
                 null,
@@ -248,11 +295,19 @@ export default function JourneyMap({
               )
             );
           }),
-          ...validPosts.map((post) => {
+          ...validPosts.map((post, idx) => {
             const url = lang === 'zh' ? `/${post.slug}` : `/en/${post.slug}`;
             return React.createElement(
               FocusPopupMarker,
-              { key: `post-${post.id}`, position: [post.coords.lat, post.coords.lng], icon: postIcon, href: url, defaultOpen: post === defaultItem },
+              {
+                key: `post-${post.id || post.slug || idx}`,
+                position: [post.coords.lat, post.coords.lng],
+                icon: postIcon,
+                href: url,
+                index: validAlbums.length + idx,
+                markersRef,
+                defaultOpen: post === defaultItem,
+              },
               React.createElement(
                 Popup,
                 null,
