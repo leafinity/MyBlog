@@ -1,4 +1,9 @@
 // lib/notion.ts
+import {
+  getCloudinaryPhotosByAlbum,
+  getAllCloudinaryScreensaverPhotos,
+  optimizeCloudinaryUrl,
+} from './cloudinary';
 
 // 建立 database 對應表
 const zhDatabaseID = process.env.NOTION_DATABASE_ID!
@@ -95,6 +100,17 @@ export async function getAlbums() {
 }
 
 export async function getPhotosByAlbum(tripSlug: string) {
+  // 優先從 Cloudinary gallery/<slug> 資料夾讀取
+  const cloudinaryPhotos = await getCloudinaryPhotosByAlbum(tripSlug);
+  if (cloudinaryPhotos.length > 0) {
+    return cloudinaryPhotos;
+  }
+
+  // Fallback: 若該相簿尚未搬到 Cloudinary 資料夾，改讀原本 Notion Gallery Photos
+  if (!galleryPhotosDbID) {
+    return [];
+  }
+
   const results = await queryNotionDatabase(
     {
       and: [
@@ -108,29 +124,47 @@ export async function getPhotosByAlbum(tripSlug: string) {
   return results.map((page: any) => {
     const url = page.properties.url?.url || '';
     return {
+      id: page.id,
       url: url,
       cloudinaryUrl: optimizeCloudinaryUrl(url, 800),
-      alt: page.properties.alt.title[0]?.plain_text || 'photo',
+      alt: page.properties.alt?.title?.[0]?.plain_text || 'photo',
     };
   });
 }
 
 export async function getAllScreensaverPhotos() {
-  const results = await queryNotionDatabase(
-    undefined,
-    undefined,
-    'gallery-photos'
-  );
+  const [cloudinaryPhotos, notionResults] = await Promise.all([
+    getAllCloudinaryScreensaverPhotos(),
+    galleryPhotosDbID
+      ? queryNotionDatabase(undefined, undefined, 'gallery-photos')
+      : Promise.resolve([]),
+  ]);
 
-  return results.map((page: any) => {
-    const url = page.properties.url?.url || '';
-    return {
-      url: url,
-      cloudinaryUrl: optimizeCloudinaryUrl(url, 2000),
-      slug: page.properties.slug?.select?.name || '',
-      alt: page.properties.alt?.title[0]?.plain_text || 'photo',
-    };
-  });
+  // 已在 Cloudinary 有照片的相簿以 Cloudinary 為準，避免與舊 Notion 資料重複
+  const cloudinarySlugs = new Set(
+    cloudinaryPhotos.map((photo) => photo.slug).filter(Boolean)
+  );
+  const cloudinaryUrls = new Set(cloudinaryPhotos.map((photo) => photo.url));
+
+  const notionPhotos = notionResults
+    .map((page: any) => {
+      const url = page.properties.url?.url || '';
+      return {
+        id: page.id,
+        url: url,
+        cloudinaryUrl: optimizeCloudinaryUrl(url, 2000),
+        slug: page.properties.slug?.select?.name || '',
+        alt: page.properties.alt?.title?.[0]?.plain_text || 'photo',
+      };
+    })
+    .filter(
+      (photo: { url: string; slug: string }) =>
+        photo.url &&
+        !cloudinarySlugs.has(photo.slug) &&
+        !cloudinaryUrls.has(photo.url)
+    );
+
+  return [...cloudinaryPhotos, ...notionPhotos];
 }
 
 async function queryNotionDatabase(filter: any, sorts?: any[], dbType: DatabaseType = 'zh') {
@@ -187,9 +221,4 @@ function getPostCoverUrl(post: any): string {
   }
 
   return '/default-cover.jpg';
-}
-
-function optimizeCloudinaryUrl(url: string, width = 1200) {
-  if (!url || !url.includes('cloudinary.com')) return url;
-  return url.replace('/upload/', `/upload/f_auto,q_auto,w_${width}/`);
 }
