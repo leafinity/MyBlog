@@ -100,7 +100,7 @@ export async function getAlbums() {
 }
 
 export async function getPhotosByAlbum(tripSlug: string) {
-  // 優先從 Cloudinary gallery/<slug> 資料夾讀取
+  // 優先從 Cloudinary 根目錄 <slug> 資料夾讀取
   const cloudinaryPhotos = await getCloudinaryPhotosByAlbum(tripSlug);
   if (cloudinaryPhotos.length > 0) {
     return cloudinaryPhotos;
@@ -133,12 +133,15 @@ export async function getPhotosByAlbum(tripSlug: string) {
 }
 
 export async function getAllScreensaverPhotos() {
-  const [cloudinaryPhotos, notionResults] = await Promise.all([
-    getAllCloudinaryScreensaverPhotos(),
+  const [albums, notionResults] = await Promise.all([
+    getAlbums(),
     galleryPhotosDbID
       ? queryNotionDatabase(undefined, undefined, 'gallery-photos')
       : Promise.resolve([]),
   ]);
+
+  const albumSlugs = albums.map((album: { slug: string }) => album.slug).filter(Boolean);
+  const cloudinaryPhotos = await getAllCloudinaryScreensaverPhotos(albumSlugs);
 
   // 已在 Cloudinary 有照片的相簿以 Cloudinary 為準，避免與舊 Notion 資料重複
   const cloudinarySlugs = new Set(

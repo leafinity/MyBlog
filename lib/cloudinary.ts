@@ -1,7 +1,7 @@
 // lib/cloudinary.ts
 
-const GALLERY_ROOT_FOLDER = 'gallery';
 const MAX_SEARCH_PAGES = 10;
+const SLUG_CHUNK_SIZE = 15;
 
 interface CloudinaryResource {
   asset_id?: string;
@@ -43,6 +43,7 @@ function getCloudinaryConfig() {
   const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
 
   if (!cloudName || !apiKey || !apiSecret) {
+    console.warn('Cloudinary 環境變數未完整設定，改用 Notion fallback');
     return null;
   }
 
@@ -63,7 +64,12 @@ async function searchCloudinary(
   expression: string,
   revalidate: number,
   tag: string
-): Promise<{ ok: boolean; status: number; resources: CloudinaryResource[] }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  errorText?: string;
+  resources: CloudinaryResource[];
+}> {
   const config = getCloudinaryConfig();
   if (!config) {
     return { ok: false, status: 0, resources: [] };
@@ -100,7 +106,8 @@ async function searchCloudinary(
       });
 
       if (!response.ok) {
-        return { ok: false, status: response.status, resources: [] };
+        const errorText = await response.text().catch(() => '');
+        return { ok: false, status: response.status, errorText, resources: [] };
       }
 
       const data = (await response.json()) as CloudinarySearchResponse;
@@ -137,17 +144,17 @@ async function searchWithFolderFallback(
     return dynamicResult.resources;
   }
 
-  // 相容舊版 Fixed Folder 模式 (folder / public_id)
+  // 相容舊版 Fixed Folder 模式 (folder)
   if (dynamicResult.status === 400 || (dynamicResult.ok && dynamicResult.resources.length === 0)) {
     const fixedResult = await searchCloudinary(fixedExpression, revalidate, `${tag}-legacy`);
     if (fixedResult.ok) {
       return fixedResult.resources;
     }
     if (fixedResult.status && fixedResult.status !== 400) {
-      console.error('Cloudinary API 請求失敗:', fixedResult.status);
+      console.error('Cloudinary API 請求失敗:', fixedResult.status, fixedResult.errorText || '');
     }
   } else if (dynamicResult.status) {
-    console.error('Cloudinary API 請求失敗:', dynamicResult.status);
+    console.error('Cloudinary API 請求失敗:', dynamicResult.status, dynamicResult.errorText || '');
   }
 
   return [];
@@ -167,12 +174,10 @@ function getResourceAlt(resource: CloudinaryResource): string {
 
 function extractSlugFromFolder(resource: CloudinaryResource): string {
   const rawFolder = (resource.asset_folder || resource.folder || '').replace(/^\/+|\/+$/g, '');
-  const prefix = `${GALLERY_ROOT_FOLDER}/`;
-  if (!rawFolder.startsWith(prefix)) {
+  if (!rawFolder) {
     return '';
   }
-  const rest = rawFolder.slice(prefix.length);
-  return rest.split('/')[0] || '';
+  return rawFolder.split('/')[0] || '';
 }
 
 export function optimizeCloudinaryUrl(url: string, width = 1200): string {
@@ -185,10 +190,9 @@ export async function getCloudinaryPhotosByAlbum(tripSlug: string): Promise<Gall
     return [];
   }
 
-  const folderPath = `${GALLERY_ROOT_FOLDER}/${tripSlug}`;
   const resources = await searchWithFolderFallback(
-    `resource_type:image AND asset_folder="${folderPath}"`,
-    `resource_type:image AND folder="${folderPath}"`,
+    `resource_type:image AND asset_folder="${tripSlug}"`,
+    `resource_type:image AND folder="${tripSlug}"`,
     3600,
     `cloudinary-album-${tripSlug}`
   );
@@ -201,15 +205,33 @@ export async function getCloudinaryPhotosByAlbum(tripSlug: string): Promise<Gall
   }));
 }
 
-export async function getAllCloudinaryScreensaverPhotos(): Promise<ScreensaverPhoto[]> {
-  const resources = await searchWithFolderFallback(
-    `resource_type:image AND asset_folder:"${GALLERY_ROOT_FOLDER}/*"`,
-    `resource_type:image AND public_id:"${GALLERY_ROOT_FOLDER}/*"`,
-    3600,
-    'cloudinary-gallery-all'
+export async function getAllCloudinaryScreensaverPhotos(
+  albumSlugs: string[]
+): Promise<ScreensaverPhoto[]> {
+  const safeSlugs = Array.from(new Set(albumSlugs.filter(isSafeSlug)));
+  if (safeSlugs.length === 0) {
+    return [];
+  }
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < safeSlugs.length; i += SLUG_CHUNK_SIZE) {
+    chunks.push(safeSlugs.slice(i, i + SLUG_CHUNK_SIZE));
+  }
+
+  const resultsByChunk = await Promise.all(
+    chunks.map((chunk, idx) => {
+      const dynamicFolders = chunk.map((slug) => `asset_folder="${slug}"`).join(' OR ');
+      const fixedFolders = chunk.map((slug) => `folder="${slug}"`).join(' OR ');
+      return searchWithFolderFallback(
+        `resource_type:image AND (${dynamicFolders})`,
+        `resource_type:image AND (${fixedFolders})`,
+        3600,
+        `cloudinary-gallery-all-${idx}`
+      );
+    })
   );
 
-  return resources.map((resource) => ({
+  return resultsByChunk.flat().map((resource) => ({
     id: resource.asset_id || resource.public_id,
     url: resource.secure_url,
     cloudinaryUrl: optimizeCloudinaryUrl(resource.secure_url, 2000),
